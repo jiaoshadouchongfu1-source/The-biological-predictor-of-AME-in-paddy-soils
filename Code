@@ -1,0 +1,1690 @@
+###土壤砷相关-----
+library(ggplot2)
+library(ggpubr)
+data<- read.csv("1.csv",header=TRUE)  
+cbbPalette <- c("#FFBE34","#98CE98")
+a<- ggplot(data,aes(x=soil,y=meAs,fill=content))+
+  geom_point(alpha=0.5,size=4,shape=21)+
+  geom_smooth(color="grey80",method="lm",linewidth=1)+ 
+  stat_cor(aes(color = content), label.x = 0, method = "spearman",size=4)+
+  scale_fill_manual(values=cbbPalette)  + 
+  labs(x="Total As content (ppm)")+
+  ylab("MeAs content (ppb)")+
+   theme(panel.grid.major = element_line(colour = "gray0",
+    linetype = "blank"), panel.grid.minor = element_line(colour = "gray0",
+    linetype = "blank"), panel.background = element_rect(fill = NA,
+    colour = "gray0", linetype = "solid"),
+    plot.background = element_rect(colour = NA)) 
+a
+###相对丰度转换,查找，汇总----
+phylum<- read.csv("phylum.csv",row.names=1,header=TRUE)
+phylum2 <- apply(phylum, 2, function(x){x*100/sum(x)})
+write.csv(phylum2,"relative abundance.csv")
+
+otu<- read.csv("1.csv",header=TRUE,stringsAsFactors = F)
+genes200 <- read.csv("2.csv",header = T,stringsAsFactors = F)
+genes200$species <- trimws(genes200$species, which = "left")
+head(genes200)
+gene93 <- unique(otu$species)
+#修改gene table行名
+rownames(genes200) <- genes200$species
+head(genes200)
+#利用数据框的访问功能，一次实现Excel Vlookup功能
+dta <- genes200[gene93,]
+dta <- na.omit(dta)
+rownames(dta) <- 1:nrow(dta)
+write.csv(dta,file="result.csv")
+
+genus <- read.csv("genus.csv")
+genus2 <- aggregate(genus[,c(2:28)],list(genus[,1]),sum)
+write.csv(genus2 , file = "nrfA.csv" )
+
+
+###α多样性----
+library(GUniFrac)
+library(picante)
+library(ape) 
+#抽平输入的文件A1不能有＃号
+Otu_tab1 <- read.table("otutab.txt",row.names=1,header=T,sep="\t",check.names=FALSE)
+Otu_tab <- as.data.frame(t(Otu_tab1))
+Otu_tab_rff <- Rarefy(Otu_tab)$ otu.tab.rff
+a <- t(Otu_tab_rff)
+write.csv(a,file="botu_chouping.csv")
+
+#土壤微生物群落Alpha多样性的影响
+#手动操作将csv文件转化为txt文件，A1改为#OTU
+library(vegan)
+#读入物种数据
+otu <- read.csv("botu_chouping.csv",row.names=1,header=TRUE)
+otu <- t(otu)
+##组合函数
+#定义函数，计算丰富度、Shannon 熵指数、Simpson 指数（Gini-Simpson 指数）、Pielou 均匀度、Chao1 指数、ACE 指数、goods_coverage、PD_whole_tree
+alpha <- function(x, tree = NULL, base = exp(1)) {
+  est <- estimateR(x)
+  Richness <- est[1, ]
+  Chao1 <- est[2, ]
+  ACE <- est[4, ]
+  Shannon <- diversity(x, index = 'shannon', base = base)
+  Simpson <- diversity(x, index = 'simpson') #Gini-Simpson 指数
+  Pielou <- Shannon / log(Richness, base)
+  goods_coverage <- 1 - rowSums(x == 1) / rowSums(x)
+  
+  result <- data.frame(Richness, Shannon, Simpson, Pielou, Chao1, ACE, goods_coverage)
+  if (!is.null(tree)) {
+    PD_whole_tree <- pd(x, tree, include.root = FALSE)[1]
+    names(PD_whole_tree) <- 'PD_whole_tree'
+    result <- cbind(result, PD_whole_tree)
+  }
+  result
+}
+
+#加载 OTU 丰度表和进化树文件
+#otu <- read.delim('otu_table.txt', row.names = 1, sep = '\t', stringsAsFactors = FALSE, check.names = FALSE)
+#otu <- t(otu)
+#tree <- read.tree('otus.tre')
+
+#不包含谱系多样性，无需指定进化树；Shannon 公式的 log 底数我们使用 2
+alpha_all <- alpha(otu, base = 2)
+#包含谱系多样性时，指定进化树文件；Shannon 公式的 log 底数我们使用 2
+#alpha_all <- alpha(otu, tree, base = 2)
+
+#输出，例如 csv 格式
+write.csv(alpha_all, 'bac_alpha.csv', quote = FALSE)#细菌真菌分开标注
+
+#单个作图
+library(ggplot2)
+library(ggpubr)
+data<- read.csv("1.csv",header=TRUE)  
+a<- ggplot(data,aes(x=Richness,y=AME))+
+  geom_point(alpha=0.5,size=4,shape=21)+
+  geom_smooth(color="grey80",method="lm",linewidth=1)+ 
+  stat_cor(method = "spearman",size=4)+
+  labs(x="Shannon")+
+  ylab("AME")+
+  theme(panel.grid.major = element_line(colour = "gray0",
+                                        linetype = "blank"), panel.grid.minor = element_line(colour = "gray0",
+                                                                                             linetype = "blank"), panel.background = element_rect(fill = NA,
+                                                                                                                                                  colour = "gray0", linetype = "solid"),
+        plot.background = element_rect(colour = NA)) 
+a
+
+#多个数据集比较
+library(ggpubr)
+library(ggplot2)
+data<- read.csv("1.csv",header=TRUE)  
+cbbPalette <- c(RColorBrewer::brewer.pal(9,"Set2"),RColorBrewer::brewer.pal(9,"Pastel1"))
+a<- ggplot(data,aes(x=axis1,y=AME,fill=content))+
+  geom_point(alpha=0.5,size=4,shape=21)+
+  geom_smooth(color="grey80",method="lm",linewidth=1)+ 
+  stat_cor(aes(color = content),label.x = -0.45, method = "spearman",size=5)+
+  scale_fill_manual(values=cbbPalette)  + 
+  scale_color_manual(values = cbbPalette) +
+  labs(x="PCoA1")+
+  ylab("AME")+
+  theme(panel.grid.major = element_line(colour = "gray0",
+                                        linetype = "blank"), panel.grid.minor = element_line(colour = "gray0",
+                                                                                             linetype = "blank"), panel.background = element_rect(fill = NA,
+                                                                                                                                                  colour = "gray0", linetype = "solid"),
+        plot.background = element_rect(colour = NA)) 
+a
+###β多样性----
+#载入分析包
+library(vegan)
+library(ape)
+#载入分析数据
+data <- read.csv("botu_chouping.csv",row.names=1,header=TRUE)
+#将数据转置、去除缺失值
+data <- t(data)
+data[is.na(data)] <- 0
+#计算Bray-Curtis距离
+data <- vegdist(data, method = "bray")
+#导出dist距离文件
+bray <- as.matrix(data)
+write.table(bray,"bray-crutis.txt",sep = "\t")
+#进行PCoA分析
+data <- read.table("bray-crutis.txt", head=TRUE,sep="\t",row.names = 1)
+pcoa<- pcoa(data, correction = "none", rn = NULL)
+PC1 = pcoa$vectors[,1]
+PC2 = pcoa$vectors[,2]
+plotdata <- data.frame(PC1,PC2)
+colnames(plotdata) <-c("PC1","PC2")
+write.table(plotdata,"pcoa-bray-crutis.txt",sep = "\t")
+#绘图仅PCOA
+library(ggplot2)
+library(RColorBrewer)
+groups <- read.table("group.txt",sep = "\t",header = F,colClasses = c("character"))
+groups <- as.list(groups)
+PC1 = pcoa$vectors[,1]
+PC2 = pcoa$vectors[,2]
+plotdata <- data.frame(rownames(pcoa$vectors),PC1,PC2,groups$V2,groups$V3)
+colnames(plotdata) <-c("sample","PC1","PC2","treatment","dataset")
+pich=c(21:23)
+n=c(0.2,0.4,0.6,1)
+
+cbbPalette <- brewer.pal(9,"YlOrRd")
+cbbPalette <- c( "#45b97c","#fdb933","#f47920","purple","blue")
+cbbPalette <- c(RColorBrewer::brewer.pal(9,"Set1"),RColorBrewer::brewer.pal(9,"Pastel1"))
+
+pc1 <-floor(pcoa$values$Relative_eig[1]*100)
+pc2 <-floor(pcoa$values$Relative_eig[2]*100)
+
+ggplot(plotdata, aes(PC1, PC2)) +
+  geom_point(aes(fill=dataset,colour=dataset),size=5)+ 
+  geom_text(aes(label = treatment),size = 4, nudge_y = 0.02) + 
+  scale_shape_manual(values=21)+
+  scale_colour_manual(values=cbbPalette)+
+  scale_fill_manual(values=cbbPalette)+
+  labs(title="PCoA") + 
+  xlab(paste("PC1 ( ",pc1,"%"," )",sep="")) + 
+  ylab(paste("PC2 ( ",pc2,"%"," )",sep="")) +
+  geom_vline(aes(xintercept = 0),linetype="dotted")+
+  geom_hline(aes(yintercept = 0),linetype="dotted")+
+  theme(legend.position = "bottom", legend.direction = "horizontal",panel.background = element_rect(fill='white', colour='black'),
+        panel.grid=element_blank(),axis.title = element_text(size = 10), 
+        axis.text = element_text(size = 10, colour = "black"), 
+        axis.text.x = element_text(colour = "black"), 
+        plot.title = element_text(size = 10))
+
+geom_encircle(aes(group = dataset,fill=dataset),expand=0,spread=0.5,s_shape=1,size=3,linetype = 0,alpha=0.2)
+
+stat_ellipse(data=plotdata,geom = "polygon",level=0.9,linetype = 2,size=0.5,aes(fill=treatment),alpha=0.2,show.legend = T)
+
+###连续型Random forest----
+library(plyr)
+library(readr)
+library(dplyr)
+library(nnet)
+library(doParallel)
+library(randomForest)
+library(ggpubr)
+library(ggplot2)
+library(stringr)
+library(tidyr)
+library(caret)
+
+airquality<-read.csv("1.csv",header = T)
+
+#计算mtry
+train_control <- trainControl(method="LOOCV")
+set.seed(131)
+tuneGrid <- expand.grid(.mtry = c(160: 170))
+rf_mtry <- train(FD ~.,
+                 data = airquality,
+                 method = "rf",
+                 tuneGrid = tuneGrid,
+                 trControl =train_control,
+                 importance = TRUE,
+)
+
+print(rf_mtry)
+best_mtry <- rf_mtry$bestTune$mtry 
+best_mtry#3
+
+#计算 ntree
+tuneGrid <- expand.grid(.mtry = 5000)
+set.seed(131)                                                                                                        
+store_maxtrees <- list()
+for (ntree in c(100, 150,200,300,400,500)) {
+  set.seed(5678)
+  rf_maxtrees <- train(FD ~.,
+                       data = airquality,
+                       method = "rf",
+                       tuneGrid = tuneGrid,
+                       trControl = train_control,
+                       importance = TRUE,
+                       ntree = ntree)
+  key <- toString(ntree)
+  store_maxtrees[[key]] <- rf_maxtrees
+}
+store_maxtrees
+
+mean(store_maxtrees[["100"]][["results"]][["RMSE"]])
+mean(store_maxtrees[["150"]][["results"]][["RMSE"]])
+mean(store_maxtrees[["200"]][["results"]][["RMSE"]])
+mean(store_maxtrees[["300"]][["results"]][["RMSE"]])
+mean(store_maxtrees[["400"]][["results"]][["RMSE"]])##best
+mean(store_maxtrees[["500"]][["results"]][["RMSE"]])
+
+#随机森林
+set.seed(131)
+folds <- cut(seq(1,nrow(airquality)),breaks=51,labels=FALSE)
+predata<-vector()
+rfall<- list()
+node <- as.data.frame(matrix(nrow=491,ncol=1))
+node<-node[,-1]
+for(i in 1:51){
+  testIndexes <- which(folds==i,arr.ind=TRUE)
+  test<- airquality[testIndexes, ]
+  train <- airquality[-testIndexes, ]
+  set.seed(131)
+  RFM<- randomForest(FD ~ ., train, mtry=168,ntree=500,importance=TRUE, na.action=na.omit)
+  TR<-RFM
+  predata[i]<-predict(TR, test)
+  NODE<-as.data.frame(importance(RFM))
+  key <- toString(i)
+  node[[key]] <-NODE$IncNodePurity
+  rfall[[key]] <-RFM
+}
+write.csv(node,'NODE57.csv')
+rf.all<-combine(rfall[["1"]],rfall[["2"]],rfall[["3"]],rfall[["4"]],rfall[["5"]],rfall[["6"]],rfall[["7"]],rfall[["8"]],rfall[["9"]],rfall[["10"]],
+                rfall[["11"]],rfall[["12"]],rfall[["13"]],rfall[["14"]],rfall[["15"]],rfall[["16"]],rfall[["17"]],rfall[["18"]],rfall[["19"]],rfall[["20"]], 
+                rfall[["21"]],rfall[["22"]],rfall[["23"]],rfall[["24"]],rfall[["25"]],rfall[["26"]],rfall[["27"]],rfall[["28"]],rfall[["29"]],rfall[["30"]], 
+                rfall[["31"]],rfall[["32"]],rfall[["33"]],rfall[["34"]],rfall[["35"]],rfall[["36"]],rfall[["37"]],rfall[["38"]],rfall[["39"]],rfall[["40"]], 
+                rfall[["41"]],rfall[["42"]],rfall[["43"]],rfall[["44"]],rfall[["45"]],rfall[["46"]],rfall[["47"]],rfall[["48"]],rfall[["49"]],rfall[["50"]], 
+                rfall[["51"]])
+print(rf.all)
+importance(rf.all, Type=1, scale=FALSE)
+write.csv(importance(rf.all),file="time_FUN_importance.csv")
+varImpPlot(rf.all)
+
+##交叉验证1，回归
+summary(lm(airquality$FD ~predata))###R-squared:0.6866  
+plot(airquality$FD,predata)
+abline(0,1, col= "blue")
+library(Metrics)
+rmse(airquality$FD,predata)
+
+##交叉验证2
+airquality<-read.csv("1.csv",header = T)
+n = ncol(airquality)-1
+myairquality= airquality[1:n]
+set.seed(131)
+result= rfcv(myairquality, airquality$FD, cv.fold=5, scale = "log", step = 0.9)
+error.cv = data.frame(num = result$n.var, error.1 =  result$error.cv)
+for (i in 130:134){
+  print(i)
+  set.seed(i)
+  result= rfcv(myairquality, airquality$FD, cv.fold=5, scale = "log", step = 0.9)
+  error.cv = cbind(error.cv, result$error.cv)
+}
+
+n.var = error.cv$num
+error.cv = error.cv[,2:6]
+colnames(error.cv) = paste('err',1:5,sep='.')
+err.mean = apply(error.cv,1,mean)
+allerr = data.frame(num=n.var,err.mean=err.mean,error.cv)
+head(allerr)
+data <- gather(allerr, key = "group", value = "value",-num)
+head(data)
+write.csv(allerr,file="error.cv.csv")
+
+optimal=29
+p <- ggplot() +
+  geom_line(data = data,aes(x = num, y = value,group = group), colour = 'grey') +
+  geom_line(aes(x = allerr$num, y = allerr$err.mean), colour = 'black') +
+  coord_trans(x = "log2") +
+  scale_x_continuous(breaks = c(1, 5, 10, 20, 30, 50, 100, 200,300)) + # , max(allerr$num)
+  labs(title=paste('Training set (n = ', dim(allerr)[1],')', sep = ''),
+       x='Number of families ', y='Cross-validation error rate') +
+  annotate("text", x = optimal, y = max(allerr$err.mean), label=paste("optimal = ", optimal, sep="")) 
+p
+###分类型Random forest----
+#-扩增子分析需要导入的R包
+library(tidyverse)
+library(phyloseq)# Import phyloseq package
+library(randomForest)
+library(caret)
+library(ROCR)
+library(e1071)
+library(RColorBrewer)
+library(ggplot2)
+# Reading the raw file（原始文件读取）
+#训练数据集
+metadata = read.delim("./mydata/metadata.tsv")
+row.names(metadata) = metadata$SampleID
+otutab = read.table("./mydata/otutab.txt", header=T, row.names=1, sep="\t", comment.char="", stringsAsFactors = F)
+taxonomy = read.table("./mydata/taxonomy.txt", header=T, row.names=1, sep="\t", comment.char="", stringsAsFactors = F)
+
+ps = phyloseq(sample_data(metadata),
+              otu_table(as.matrix(otutab), taxa_are_rows=TRUE), 
+              tax_table(as.matrix(taxonomy))
+)
+ps
+
+saveRDS(ps,"./data/data.ps/make.ps.rds")
+
+#预测数据集
+metadata = read.delim("./mydata/metadata2.tsv")
+row.names(metadata) = metadata$SampleID
+otutab = read.table("./mydata/otutab2.txt", header=T, row.names=1, sep="\t", comment.char="", stringsAsFactors = F)
+
+ps2 = phyloseq(sample_data(metadata),
+               otu_table(as.matrix(otutab), taxa_are_rows=TRUE)
+)
+ps2
+
+#arsM数据集
+metadata = read.delim("./mydata/metadata3.tsv")
+row.names(metadata) = metadata$SampleID
+otutab = read.table("./mydata/otutab3.txt", header=T, row.names=1, sep="\t", comment.char="", stringsAsFactors = F)
+taxonomy = read.table("./mydata/taxonomy2.txt", header=T, row.names=1, sep="\t", comment.char="", stringsAsFactors = F)
+
+ps = phyloseq(sample_data(metadata),
+              otu_table(as.matrix(otutab), taxa_are_rows=TRUE), 
+              tax_table(as.matrix(taxonomy))
+)
+ps
+
+
+# 建立结构保存目录
+result_path <- paste("./","/result_and_plot/",sep = "")
+res1path <- paste(result_path,"/Base_diversity_16s",sep = "")
+matpath = paste(res1path,"/Machine_learning/",sep = "")
+fs::dir_create(result_path)
+fs::dir_create(res1path)
+
+
+#---扩增子环境布置
+colset1 <- RColorBrewer::brewer.pal(9,"Set1")
+colset2 <- RColorBrewer::brewer.pal(12,"Paired")
+colset3 <- c(RColorBrewer::brewer.pal(11,"Set1"),RColorBrewer::brewer.pal(9,"Pastel1"))
+colset4 = colset3
+
+mytheme1 = ggplot2::theme_bw() + ggplot2::theme(
+  panel.background=  ggplot2::element_blank(),
+  panel.grid=  ggplot2::element_blank(),
+  legend.position="right",
+  legend.title =  ggplot2::element_blank(),
+  legend.background= ggplot2::element_blank(),
+  legend.key= ggplot2::element_blank(),
+  plot.title =  ggplot2::element_text(vjust = -8.5,hjust = 0.1),
+  axis.title.y =  ggplot2::element_text(colour = "black"),
+  axis.title.x = ggplot2::element_text(),
+  axis.text =  ggplot2::element_text(),
+  axis.text.x =  ggplot2::element_text(),
+  axis.text.y =  ggplot2::element_text(),
+  legend.text =  ggplot2::element_text()
+)
+
+mytheme2 = ggplot2::theme_bw() + ggplot2::theme(
+  panel.background=  ggplot2::element_blank(),
+  panel.grid=  ggplot2::element_blank(),
+  legend.position="right",
+  
+  legend.title =  ggplot2::element_blank(),
+  legend.background=  ggplot2::element_blank(),
+  legend.key= ggplot2::element_blank(),
+  plot.title =  ggplot2::element_text(vjust = -8.5,hjust = 0.1),
+  axis.title.y =  ggplot2::element_text(),
+  axis.title.x = ggplot2::element_text(),
+  axis.text =  ggplot2::element_text(),
+  axis.text.x =  ggplot2::element_text(angle = 90),
+  axis.text.y =  ggplot2::element_text(),
+  legend.text =  ggplot2::element_text()
+)
+
+###机器学习
+MicroRF <- function(otu = NULL,tax = NULL,map = NULL,tree = NULL,
+                    ps = NULL,group  = "Group",optimal = 29,rfcv = FALSE,nrfcvnum = 4,min = -1,max = 5
+){
+  
+  
+  ps = ggClusterNet::inputMicro(otu,tax,map,tree,ps,group  = group) %>% ggClusterNet::scale_micro()
+  map = as.data.frame(phyloseq::sample_data(ps))
+  #-scaleing relative abundancce#----
+  mapping = as.data.frame(phyloseq::sample_data(ps))
+  otutab = as.data.frame((ggClusterNet::vegan_otu(ps)))
+  colnames(otutab) = paste("syf",colnames(otutab),sep = "")
+  #colnames(otutab) <- gsub("-","_",colnames(otutab)) 
+  # Set classification info.
+  otutab$group = factor(mapping$Group)
+  set.seed(131)
+  model_rf= randomForest::randomForest(group ~ ., data=otutab,importance=TRUE, proximity=TRUE)
+  
+  print(model_rf)
+  
+  #--提取混淆矩阵
+  Confusion_matrix <- as.data.frame(model_rf$confusion)
+  Confusion_matrix$class.error <- round(Confusion_matrix$class.error,3)
+  Confusion_matrix$Group = row.names(Confusion_matrix)
+  
+  Confusion_matrix <- dplyr::select(Confusion_matrix , Group, everything())  
+  #-提取正确率
+  model_Accuracy_rates <- paste(round(100-tail(model_rf$err.rate[,1],1)*100,2),"%",sep = "")
+  model_Accuracy_rates = data.frame(ID = "model Accuracy rates",model_Accuracy_rates = model_Accuracy_rates)
+  colnames(model_Accuracy_rates) = c("Random foreest","Fu wilt model")
+  tab2 <- ggpubr::ggtexttable(Confusion_matrix, rows = NULL)
+  tab1 <- ggpubr::ggtexttable(model_Accuracy_rates, rows = NULL)
+  
+  library(patchwork)
+  pn <- tab1/tab2
+  
+  
+  if (rfcv) {
+    result = Micro.rfcv(otu = NULL,tax = NULL,map = NULL,tree = NULL ,ps = ps_rela,group  = "Group",optimal = 20,nrfcvnum = 6)
+    
+    prfcv = result[[1]]# plot rfcv
+    # result[[2]]# plotdata
+    rfcvtable = result[[3]]# table rfcv
+  } else{
+    prfcv = NULL
+    rfcvtable = NULL
+  }
+  
+  #------------k可视化
+  ###### inportant OTU picked out and plot
+  a=as.data.frame(round(randomForest::importance(model_rf), 2))
+  a$id=row.names(a)
+  
+  row.names(a)  = gsub("syf","",row.names(a))
+  #row.names(a)  = gsub("_","-",row.names(a))
+  
+  a$id = gsub("syf","",a$id)
+  #a$id = gsub("_","-",a$id)
+  a2<- dplyr::arrange(a, desc(MeanDecreaseAccuracy)) %>% as.data.frame()
+  row.names(a2)=a2$id
+  
+  a3=head(a2,n=optimal)
+  
+  taxonomy <- as.data.frame( ggClusterNet::vegan_tax(ps))
+  tax = taxonomy[rownames(a3),]
+  a3 = merge(a3,tax,by = "row.names",all = F)
+  row.names(a3) = a3$Row.names
+  a3$Row.names = NULL
+  
+  OTU =  ggClusterNet::vegan_otu(ps)
+  ### pice mapping
+  design = as.data.frame(phyloseq::sample_data(ps))
+  
+  #mean abundance by groups
+  iris.split <- split(as.data.frame(OTU),as.factor(design$Group))
+  iris.apply <- lapply(iris.split,function(x)colMeans(x,na.rm = TRUE))
+  norm2 <- do.call(rbind,iris.apply)%>% # combine result
+    t()
+  colnames(norm2) = paste(colnames(norm2),"mean",sep = "")
+  
+  ind_fal = merge(a3,norm2,by = "row.names",all = F)
+  head(ind_fal)
+  
+  
+  # plot fire bar 1
+  
+  p1 <- ggplot(a3, aes(x = MeanDecreaseAccuracy, y = reorder(id,MeanDecreaseAccuracy))) +
+    geom_point(size=6,pch=21,fill = "#9ACD32",color = "#9ACD32")+
+    geom_segment(aes(yend=id),xend=0,size=3,color = "#9ACD32")+
+    geom_label(aes(x =MeanDecreaseAccuracy*1.1,  label = Phylum),size = 3)
+  
+  
+  # plot 2
+  a3<- dplyr::arrange(a3, desc(MeanDecreaseAccuracy))
+  a3$iid = paste(1:length(a3$id))
+  angle1 = 90 - 360 * ( as.numeric(a3$iid) - 0.5) /length(a3$id)
+  a3$id = factor(a3$id,levels = a3$id)
+  p2 = a3  %>%
+    ggplot(aes(x = factor(id), y = MeanDecreaseAccuracy ,label = Phylum)) +
+    geom_bar(stat = 'identity', position = 'dodge',fill = "blue") +
+    # scale_fill_manual(values = mi)+
+    geom_text(hjust = 0, angle = angle1, alpha = 1) +
+    coord_polar() +
+    ggtitle('') +
+    ylim(c(min,max))+
+    theme_void()
+  p2
+  
+  return(list(p1,p2,prfcv,rfcvtable,a3,pn))
+  
+  
+}
+
+
+Micro.rfcv = function(otu = NULL,tax = NULL,map = NULL,tree = NULL,
+                      ps = NULL,group  = "Group",optimal = 20,nrfcvnum = 4){
+  
+  
+  ps = ggClusterNet::inputMicro(otu,tax,map,tree,ps,group  = group)
+  otutab = as.data.frame((ggClusterNet::vegan_otu(ps)))
+  # Set classification info.
+  otutab$group = factor(mapping$Group)
+  colnames(otutab) <- gsub("-","_",colnames(otutab)) 
+  # rfcv for select···
+  n = ncol(otutab)-1
+  myotutab_t= otutab[1:n]
+  set.seed(131)
+  result= rfcv(myotutab_t, otutab$group, cv.fold=5, scale = "log", step = 0.9)
+  # with(result, plot(n.var, error.cv, log="x", type="o", lwd=2))
+  result1 = result
+  error.cv = data.frame(num = result$n.var, error.1 =  result$error.cv)
+  for (i in 130:(130+ nrfcvnum)){
+    print(i)
+    set.seed(i)
+    result= rfcv(myotutab_t, otutab$group, cv.fold=5, scale = "log", step = 0.9)
+    error.cv = cbind(error.cv, result$error.cv)
+  }
+  n.var = error.cv$num
+  error.cv = error.cv[,2:6]
+  colnames(error.cv) = paste('err',1:5,sep='.')
+  err.mean = apply(error.cv,1,mean)
+  allerr = data.frame(num=n.var,err.mean=err.mean,error.cv)
+  head(allerr)
+  data <- gather(allerr, key = "group", value = "value",-num)
+  head(data)
+  
+  p <- ggplot() +
+    geom_line(data = data,aes(x = num, y = value,group = group), colour = 'grey') +
+    geom_line(aes(x = allerr$num, y = allerr$err.mean), colour = 'black') +
+    coord_trans(x = "log2") +
+    scale_x_continuous(breaks = c(1, 2, 5, 10, 20, 30, 50, 100, 200,300)) + # , max(allerr$num)
+    labs(title=paste('Training set (n = ', dim(otutab)[1],')', sep = ''),
+         x='Number of families ', y='Cross-validation error rate') +
+    annotate("text", x = optimal, y = max(allerr$err.mean), label=paste("optimal = ", optimal, sep="")) 
+  return(list(plot = p,plotdata = data,origdata = allerr))
+}
+
+MicroRoc <- function(otu = NULL,tax = NULL,map = NULL,tree = NULL,
+                     ps = NULL,group  = "Group",repnum = 5){
+  ps = ggClusterNet::inputMicro(otu,tax,map,tree,ps,group  = group)
+  mapping = as.data.frame(phyloseq::sample_data(ps))
+  otutab = as.data.frame(t(ggClusterNet::vegan_otu(ps)))
+  colnames(otutab) <- gsub("-","_",colnames(otutab)) 
+  test = as.data.frame(t(otutab))
+  test$group = factor(mapping$Group)
+  colnames(test) = paste("OTU",colnames(test),sep = "")
+  
+  # random forest
+  
+  test = dplyr::select(test,OTUgroup,everything())
+  train = test
+  folds <- createFolds(y=test[,1],k=repnum)
+  AUC =c()
+  
+  max=0
+  num=0
+  fc<-as.numeric()#fc 为测试数据真实分组信息
+  mod_pre<-as.numeric()
+  for(i in 1:repnum){
+    fold_test<-train[folds[[i]],]
+    fold_train<-train[-folds[[i]],]
+    
+    
+    colnames(fold_test) <- gsub("-","_",colnames(fold_test)) 
+    colnames(fold_train) <- gsub("-","_",colnames(fold_train)) 
+    
+    model<-randomForest(OTUgroup~.,data=fold_train, importance=TRUE, proximity=TRUE)
+    model_pre<-predict(model,newdata = fold_test,type="prob")
+    fc<-append(fc,as.factor(fold_test$OTUgroup))
+    mod_pre<-append(mod_pre,model_pre[,2])
+  }
+  
+  #- pick data and plot
+  pred <- prediction(mod_pre, fc)  
+  perf <- performance(pred,"tpr","fpr") 
+  x <- unlist(perf@x.values)  ##提取x值
+  y <- unlist(perf@y.values)
+  plotdata <- data.frame(x,y) 
+  names(plotdata) <- c("x", "y")
+  AUC[1] = paste("rf AUC:",round(performance(pred,'auc')@y.values[[1]],3),sep = " ")
+  head(plotdata)
+  g0 <- ggplot(plotdata) + 
+    geom_path(aes(x = x, y = y, colour = x), linewidth=1,color = "red") + 
+    labs(x = "False positive rate", y = "Ture positive rate") + # , title ="Random Forest" 
+    annotate("text", x=0.75, y=0.5, label=paste("Red: ",AUC[1],sep = ""))
+  df<-cbind(fc,as.numeric(mod_pre))
+  #-svm
+  max=0
+  num=0
+  fc<-as.numeric()
+  mod_pre<-as.numeric()
+  
+  for(i in 1:repnum){
+    fold_test<-train[folds[[i]],]
+    # head(fold_test)
+    fold_train<-train[-folds[[i]],]
+    model<-svm(OTUgroup~.,data=fold_train,probability=TRUE)
+    model
+    model_pre<-predict(model,newdata = fold_test,decision.values = TRUE, probability = TRUE)
+    fc<-append(fc,as.numeric(fold_test$OTUgroup))
+    mod_pre<-append(mod_pre,as.numeric(attr(model_pre, "probabilities")[,2]))
+  }
+  
+  pred <- prediction(mod_pre, fc)  
+  perf <- performance(pred,"tpr","fpr") 
+  x <- unlist(perf@x.values)  
+  y <- unlist(perf@y.values)
+  plotdata <- data.frame(x,y) 
+  names(plotdata) <- c("x", "y")
+  AUC[2] = paste("svm AUC:",round(performance(pred,'auc')@y.values[[1]],3),sep = " ")
+  
+  
+  g1 <- g0 + 
+    geom_path(data = plotdata,aes(x = x, y = y, colour = x), linewidth=1,color = "blue") + 
+    # labs(x = "False positive rate", y = "Ture positive rate") +
+    annotate("text", x=0.75, y=0.4, label=paste("Blue: ",AUC[2],sep = ""))
+  
+  df<-cbind(df,cbind(fc,mod_pre))
+  
+  #GLM
+  max=0
+  num=0
+  fc<-as.numeric()
+  mod_pre<-as.numeric()
+  for(i in 1:repnum){
+    fold_test<-train[folds[[i]],]
+    fold_train<-train[-folds[[i]],]
+    model<-glm(OTUgroup~.,family='binomial',data=fold_train)
+    model
+    model_pre<-predict(model,type='response',newdata=fold_test)
+    model_pre
+    
+    fc<-append(fc,fold_test$OTUgroup)
+    mod_pre<-append(mod_pre,as.numeric(model_pre))
+  }
+  
+  pred <- prediction(mod_pre, fc)  
+  perf <- performance(pred,"tpr","fpr") 
+  x <- unlist(perf@x.values)  ##提取x值
+  y <- unlist(perf@y.values)
+  plotdata <- data.frame(x,y) 
+  names(plotdata) <- c("x", "y")
+  AUC[3] = paste("GLM AUC:",round(performance(pred,'auc')@y.values[[1]],3),sep = " ")
+  
+  g2 <- g1 + 
+    geom_path(data = plotdata,aes(x = x, y = y, colour = x), linewidth=1,color = "black") + 
+    labs(x = "False positive rate", y = "Ture positive rate") +
+    annotate("text", x=0.75, y=0.3, label=paste("Black: ",AUC[3],sep = ""))
+  
+  g2
+  
+  df<-cbind(df,cbind(fc,mod_pre))
+  
+  
+  return(list(g2,AUC,df))
+}
+
+#--三种机器学习方法评测
+result = MicroRoc( ps = ps,group  = "Group")
+#--提取roc曲线
+p <- result[[1]] + 
+  mytheme1
+p
+#提取AUC值
+data <- result[[2]]
+filename = paste(matpath,"/three_method_AUCvalue.csv",sep = "")
+write.csv(data,filename,quote = F)
+data <- result[[3]]
+filename = paste(matpath,"/three_method_AUCdata.csv",sep = "")
+write.csv(data,filename,quote = F)
+filename = paste(matpath,"/three_method_AUC_plot.pdf",sep = "") 
+ggsave(filename,p,width = 8,height = 8)
+filename = paste(matpath,"/three_method_AUC_plot.jpg",sep = "")
+ggsave(filename,p,width = 8,height = 8)
+
+
+mapping = as.data.frame(phyloseq::sample_data(ps))
+ps_rela = ps
+#--随机森林全套-如果圈图尚未显示前面几个，就设定max大一点
+result = MicroRF(ps = ps,
+                 group  = "Group",
+                 optimal = 39,rfcv = TRUE,nrfcvnum = 4,
+                 min = -1,max = 5)
+
+#火柴图展示前二十个重要的OTU
+p <- result[[1]] + 
+  mytheme1
+p
+optimal = 40
+filename = paste(matpath,"/randonforest_loading.pdf",sep = "")
+ggsave(filename,p,width = 8,height = optimal/2)
+filename = paste(matpath,"/randonforest_loading.jpg",sep = "")
+ggsave(filename,p,width = 8,height = optimal/2)
+# 圈图展示
+p <- result[[2]]
+p
+filename = paste(matpath,"/randonforest_loading_circle.pdf",sep = "")
+ggsave(filename,p,width = 8,height = 10)
+filename = paste(matpath,"/randonforest_loading_circle.jpg",sep = "")
+ggsave(filename,p,width = 8,height = 10)
+# 展示交叉验证结果
+p <- result[[3]]
+p
+filename = paste(matpath,"/randonforest_cross_check.pdf",sep = "")
+ggsave(filename,p,width = 12,height = 8)
+
+data <- result[[4]]
+filename = paste(matpath,"/randomforest_cross_data.csv",sep = "")
+write.csv(data,filename,quote = F)
+
+data <- result[[5]]
+filename = paste(matpath,"/randomforest_data.csv",sep = "")
+write.csv(data,filename,quote = F)
+#表格输出
+p <- result[[6]]
+p
+filename = paste(matpath,"/Show_model.pdf",sep = "")
+ggsave(filename,p,width = 8,height = 4)
+
+###连续型META数据验证----
+set.seed(131)
+airquality<-read.csv("1.csv",header = T)
+folds <- cut(seq(1,nrow(airquality)),breaks=51,labels=FALSE)
+predata<-vector()
+rfall<- list()
+node <- as.data.frame(matrix(nrow=491,ncol=1))
+node<-node[,-1]
+for(i in 1:51){
+  testIndexes <- which(folds==i,arr.ind=TRUE)
+  test<- airquality[testIndexes, ]
+  train <- airquality[-testIndexes, ]
+  set.seed(131)
+  RFM<- randomForest(FD ~ ., train, mtry=168,ntree=300,importance=TRUE, na.action=na.omit)
+  TR<-RFM
+  predata[i]<-predict(TR, test)
+  NODE<-as.data.frame(importance(RFM))
+  key <- toString(i)
+  node[[key]] <-NODE$IncNodePurity
+  rfall[[key]] <-RFM
+}
+
+train<-read.csv("1.csv",header = T)
+test<-read.csv("2.csv",header = T)
+set.seed(131)
+RFM<- randomForest(FD ~ ., train, mtry=168,ntree=300,importance=TRUE, na.action=na.omit)
+TR<-RFM
+predata<-predict(TR, test)
+
+summary(lm(test$FD ~predata))###R-squared:0.6866  
+plot(test$FD,predata)
+abline(0,1, col= "blue")
+library(Metrics)
+rmse(test$FD,predata)
+
+
+train<-read.csv("1.csv",header = T,row.names=1)
+test<-read.csv("2.csv",header = T,row.names=1)
+# 获取变量的交集
+common_vars <- intersect(names(train), names(test))
+
+# 确保响应变量 FD 包含在内
+common_vars <- union("FD", common_vars)
+
+# 子集化数据框，只保留交集变量
+train_aligned <- train[, common_vars]
+test_aligned  <- test[, common_vars[common_vars != "FD"]]  # 测试集不能含 FD（因是预测目标）
+
+# 建模
+set.seed(131)
+RFM <- randomForest(FD ~ ., data = train_aligned, mtry = min(168, length(common_vars) - 1), ntree = 300, importance = TRUE, na.action = na.omit)
+
+# 预测
+predata <- predict(RFM,test_aligned)
+
+# 评估（如果 test 原始数据中有 FD）
+summary(lm(train$FD ~ predict(RFM, train_aligned)))
+summary(lm(test$FD ~ predata))  # 若 test 中仍包含 FD
+plot(test$FD,predata)
+plot(train$FD,predict(RFM, train_aligned))
+abline(0,1, col= "blue")
+text(test$FD, predata, labels = rownames(test), pos = 4, cex = 0.7)
+text(train$FD, predata, labels = rownames(train), pos = 4, cex = 0.7)
+library(Metrics)
+rmse(test$FD,predata)
+
+
+
+
+set.seed(131)
+
+# 读取数据
+train <- read.csv("1.csv", header = TRUE,row.names=1)
+test<- read.csv("2.csv", header = TRUE,row.names=1)
+
+# 找出两个数据集共有的变量
+common_vars <- intersect(names(train), names(test))
+
+# 确保响应变量 'FD' 在训练集中存在
+common_vars <- setdiff(common_vars, "FD")
+
+# 保留训练数据中相关变量
+train_aligned <- train[, c("FD", common_vars)]
+
+# 保留测试数据中相应的变量
+test_aligned <- test[, common_vars]
+
+# 建模
+RFM <- randomForest(FD ~ ., data = train_aligned, mtry = min(168, length(common_vars)),
+                    ntree = 500, importance = TRUE, na.action = na.omit)
+
+# 初始化预测结果
+predata <- numeric(nrow(test))
+
+# 逐行进行预测
+for (i in 1:nrow(test)) {
+  test_sample <- test_aligned[i, , drop = FALSE]
+  predata[i] <- predict(RFM, newdata = test_sample)
+}
+
+# 评估与可视化（如果 test$FD 存在）
+if ("FD" %in% names(test)) {
+  # 可视化
+  plot(test$FD, predata, xlab = "Observed FD", ylab = "Predicted FD", 
+       main = "Observed vs Predicted FD")
+  abline(0, 1, col = "blue")
+  
+  # 评估
+  print(summary(lm(test$FD ~ predata)))
+  print(rmse(test$FD, predata))
+} else {
+  cat("No FD column in test set. Only predictions returned.\n")
+}
+###Indicator信息----
+#热图
+library(pheatmap)
+library(RColorBrewer)
+test<-read.csv("1.csv", header = TRUE, stringsAsFactors = FALSE)
+genus <- test[[1]]
+unique_names <- make.unique(genus)   
+rownames(test) <- unique_names
+test <- test[ , -1]
+test <- data.matrix(test) 
+test <- t(scale(t(test)))
+# 用pheatmap函数画热图
+pheatmap(test,cluster_row = FALSE, cluster_col = FALSE,display_numbers = FALSE)
+#pheatmap还可以显示行或列的分组信息，支持多种分组；
+annotation_col = data.frame(AME = factor(rep(c("A", "B", "C","D", "E", "F","G", "H", "I"), c(6,6,6,6,6,6,3,6,6))))
+rownames(annotation_col) <- colnames(test)
+annotation_row = data.frame(Treatment = factor(rep(c("CK","SOM","SOMN"), c(18,18,18))))
+rownames(annotation_row) <- rownames(test)
+#设定各个分组的颜色
+ann_colors = list(AME = c(A = "#ffffcc", B="#ffeda0", C = "#fed976",D = "#feb24c", E="#fd8d3c", F = "#fc4e2a",G = "#e31a1c", H="#bd0026", I = "#800026"),#连续数值型分组可设置成渐变
+                  Treatment = c(CK="#DF0029",SOM="#EC870E",SOMN="#F9F400"))
+p<-pheatmap(test,cluster_row = FALSE, cluster_col = FALSE,color = RColorBrewer::brewer.pal(9, "YlGnBu"),
+            display_numbers = FALSE, number_format = "%.2f", number_color="purple",
+            annotation_col = annotation_col, annotation_row = annotation_row,annotation_colors = ann_colors,
+            gaps_col=c(18,36))
+
+#柱状图
+library(ggplot2)       
+library(RColorBrewer)
+display.brewer.all()
+mydata<- read.csv("1.csv",header = T)
+ggplot()+
+  geom_bar(aes(x=GENUS,y=MSE,fill=Phlum),mydata,stat="identity",width=0.6,linewidth=0.25) +
+  theme(               
+    axis.title=element_text(size=15,face="plain",color="black"),
+    axis.text = element_text(size=12,face="plain",color="black"),
+    legend.title=element_text(size=13,face="plain",color="black")) + 
+  theme(panel.grid.major = element_line(colour = "gray85"), 
+        panel.grid.minor = element_line(colour = "gray85"),
+        panel.background = element_rect(fill = NA, 
+                                        colour = "gray20", linetype = "solid")) +labs(x = NULL, y = "Increase in MSE (%)") + 
+  theme(panel.background = element_rect(colour = "gray70"))
+
+#相关
+A<-as.matrix(read.csv("spearman.csv",header=TRUE,row.names=1))
+B<-as.matrix(read.csv("yield.csv",header=TRUE,row.names=1))
+correlation.matrix<-matrix(nrow=nrow(A),ncol=nrow(B))
+for(i in 1:nrow(A))
+  for(j in 1:nrow(B))
+    correlation.matrix[i,j]<-cor(A[i,],B[j,],method="spearman")
+p.matrix<-matrix(nrow=nrow(A),ncol=nrow(B))
+for(i in 1:nrow(A))
+  for(j in 1:nrow(B))
+    p.matrix[i,j]<-cor.test(A[i,],B[j,],method="spearman")$p.value
+write.csv(correlation.matrix,file="speraman-r.csv")
+write.csv(p.matrix,file="spearman-p.csv")
+
+###宏基因组样品筛选----
+otu<- read.csv("1.csv",header=TRUE,stringsAsFactors = F)
+genes200 <- read.csv("2.csv",header = T,stringsAsFactors = F)
+head(genes200)
+gene93 <- unique(otu$species)
+gene93 <- as.character(gene93)
+#修改gene table行名
+rownames(genes200) <- genes200$species
+head(genes200)
+#利用数据框的访问功能，一次实现Excel Vlookup功能
+dta <- genes200[gene93,]
+dta <- na.omit(dta)
+rownames(dta) <- 1:nrow(dta)
+write.csv(dta,file="result.csv")
+
+A<-as.matrix(read.csv("spearman.csv",header=TRUE,row.names=1))
+B<-as.matrix(read.csv("yield.csv",header=TRUE,row.names=1))
+correlation.matrix<-matrix(nrow=nrow(A),ncol=nrow(B))
+for(i in 1:nrow(A))
+  for(j in 1:nrow(B))
+    correlation.matrix[i,j]<-cor(A[i,],B[j,],method="spearman")
+p.matrix<-matrix(nrow=nrow(A),ncol=nrow(B))
+for(i in 1:nrow(A))
+  for(j in 1:nrow(B))
+    p.matrix[i,j]<-cor.test(A[i,],B[j,],method="spearman")$p.value
+write.csv(correlation.matrix,file="speraman-r.csv")
+write.csv(p.matrix,file="spearman-p.csv")
+
+library(ggplot2)
+library(reshape2)
+library(dplyr)
+library(ggpmisc)
+library(ggpubr)
+library(RColorBrewer)
+dat<- read.csv("1.csv",header=TRUE)
+rownames(dat) <- dat$name
+# Same, but with different colors and add regression lines
+ggplot(dat, aes(x=negative, y=eff)) +
+  theme( panel.background = element_rect(color = 'black', fill = 'transparent'), legend.key = element_rect(fill = 'transparent')) +
+  geom_text(label=rownames(dat))+
+  geom_point(size = 4, alpha = 0.6) + 
+  scale_colour_hue(l=50) + # Use a slightly darker palette than normal
+  geom_smooth(method=lm,   # Add linear regression lines
+              se=FALSE)  # Don't add shaded confidence region
+###宏基因组----
+#RPKM抓取
+# 读取输入数据
+otu_groups <- read.csv("1.csv", header = TRUE, stringsAsFactors = FALSE)
+genes200   <- read.csv("tpm.csv", header = TRUE, stringsAsFactors = FALSE)
+
+# 保留 species 列为行名并清理
+colnames(genes200)[1] <- "species"
+rownames(genes200)    <- genes200$species
+
+for (group_name in colnames(otu_groups)) {
+  gene_list <- unique(otu_groups[[group_name]])
+  gene_list <- gene_list[gene_list != ""]  # 去掉空白
+  
+  matched <- genes200[gene_list, , drop = FALSE]
+  matched <- na.omit(matched)
+  
+  if (nrow(matched) > 0) {
+    # 计算各列总和（跳过 species 列）
+    sum_vals <- colSums(matched[ , -1, drop = FALSE])
+    
+    # 构造“总和”那一行，species 列置为 "Sum"
+    sum_row <- c(species = "Sum", as.list(sum_vals))
+    
+    # rbind 后会把所有列都变成 character
+    matched2 <- rbind(sum_row, matched)
+    
+    # 去掉原来的行名，并写出
+    rownames(matched2) <- NULL
+    out_name <- paste0(group_name, "_result.csv")
+    write.csv(matched2, file = out_name, row.names = FALSE, quote = FALSE)
+  } else {
+    message("?????? No matches found for group: ", group_name)
+  }
+}
+
+
+#基因相关
+library(ggplot2)
+library(ggpubr)
+library(RColorBrewer)
+data<- read.csv("1.csv",header=TRUE)  
+cbbPalette <- brewer.pal(9,"YlOrRd")
+ggplot(data,aes(y=eff, x=gene))+
+  #geom_point(aes(color=factor(AME)),size=5,shape=21,stroke = 1)+
+  geom_point(aes(),size=5,shape=21,stroke = 1)+
+  geom_smooth(color="#2E7D32",method = 'lm', se = TRUE,size=0.75)+
+  scale_colour_manual(values=cbbPalette)+
+  facet_wrap(~content, scales = 'free',ncol = 3) +
+  stat_cor(method = "spearman",cex=4)+
+  geom_text(aes(label = name), size = 3, vjust = -1)+
+  ylab("Arsenic methylation efficiency")+ 
+  xlab("Normalized gene abundance (tpm)")+
+  theme( strip.text = element_text(size = 12, face = "plain"),
+         axis.title=element_text(size=10,face="plain",color="black"),
+         axis.text = element_text(size=10,face="plain",color="black"),
+         legend.background = element_blank(),
+         panel.grid.major = element_line(colour = "gray92"),
+         panel.background = element_rect(fill = "gray100"),
+         axis.line = element_line(size = 0.5,linetype = "solid"),
+         legend.position = "none")
+
+#ABCD和BCD
+#相关
+library(ggplot2)
+library(ggpubr)
+data<- read.csv("1.csv",header=TRUE)  
+cbbPalette <- c("#FFBE34","#98CE98")
+a<- ggplot(data,aes(x=gene,y=eff,fill=content))+
+  geom_point(alpha=0.5,size=3,shape=21)+
+  geom_smooth(color="grey80",method="lm",linewidth=1)+ 
+  stat_cor(method = "spearman",cex=4)+
+  stat_cor(aes(color = content), label.x = 0, method = "spearman",size=4)+
+  scale_fill_manual(values=cbbPalette)  + 
+  labs(x="Normalized arsM abundance (tpm)")+
+  ylab("Arsenic methylation efficiency")+
+  scale_x_continuous(limits = c(50, NA)) +
+  theme(panel.grid.major = element_line(colour = "gray0",
+                                        linetype = "blank"), panel.grid.minor = element_line(colour = "gray0",
+                                                                                             linetype = "blank"), panel.background = element_rect(fill = NA,
+                                                                                                                                                  colour = "gray0", linetype = "solid"),
+        plot.background = element_rect(colour = NA)) 
+a
+
+#算公式
+# 手动计算每组回归模型并提取公式
+get_lm_eq <- function(df) {
+  fit <- lm(eff ~ gene, data = df)
+  coefs <- coef(fit)
+  r2 <- summary(fit)$r.squared
+  eq <- paste0("y = ", round(coefs[1], 2), 
+               " + ", round(coefs[2], 2), "x\n",
+               "R2 = ", round(r2, 2))
+  return(eq)
+}
+
+# 过滤 NA
+data <- na.omit(data)
+
+# 分组计算公式文本
+library(dplyr)
+eq_df <- data %>%
+  group_by(content) %>%
+  do({
+    eq = get_lm_eq(.)
+    tibble(x = min(.$gene, na.rm = TRUE), 
+           y = max(.$eff, na.rm = TRUE), 
+           label = eq)
+  })
+ggplot(data,aes(x=gene,y=eff,fill=content))+
+  geom_point(alpha=0.5,size=3,shape=21)+
+  geom_smooth(color="grey80",method="lm",linewidth=1)+ 
+  stat_cor(method = "spearman",cex=4)+
+  stat_cor(aes(color = content), label.x = 0, method = "spearman",size=4)+
+  scale_fill_manual(values=cbbPalette)  + 
+  labs(x="Normalized arsM abundance (tpm)")+
+  ylab("Arsenic methylation efficiency")+
+  scale_x_continuous(limits = c(50, NA)) +
+  geom_text(data = eq_df, aes(x = x, y = y, label = label, color = content),
+            hjust = 0.5, vjust = 2.5, size = 4, inherit.aes = FALSE) +
+  theme(panel.grid.major = element_line(colour = "gray0",
+                                        linetype = "blank"), panel.grid.minor = element_line(colour = "gray0",
+                                                                                             linetype = "blank"), panel.background = element_rect(fill = NA,
+                                                                                                                                                  colour = "gray0", linetype = "solid"),
+        plot.background = element_rect(colour = NA)) 
+
+#y = 36.24-0.16x
+#y = 36.24???0.16x
+#交点（112.68，18.21）
+
+#箱线图
+library(ggpubr)
+ToothGrowth<- read.csv("2.csv",row.names=1,header=TRUE)
+my_colors <- c("L" = "#E69F00", "M" = "#56B4E9", "H" = "#009E73")
+# 将所有箱线图绘制在一个panel中
+p <- ggboxplot(ToothGrowth, x = "treatment", y = "gene",
+               color = "treatment",     # 用 fill 控制颜色
+               palette = my_colors,    # 使用自定义颜色
+               add = "jitter",
+               add.params = list(shape = 0, size = 2),  # 空心方块，控制大小
+               facet.by = "content",
+               short.panel.labs = FALSE)
+
+#两两比较
+my_comparisons <- list(c("L", "M"), c("L", "H"), c("M", "H"))
+p+stat_compare_means(comparisons=my_comparisons, label.y = c(190, 200, 210))
+
+library(ggpubr)
+ToothGrowth <- read.csv("2.csv", row.names = 1, header = TRUE)
+# 设置 content 的颜色（因为我们现在要比较 content）
+my_colors <- c("ABCD" = "#e9ae44", "BCD" = "#90bd7a")  
+my_fill_colors <- c("ABCD" = "#f5d9a4", "BCD" = "#c7e2b1")
+# 绘图：x 为 treatment，y 为 gene，color 按 content
+p <- ggboxplot(ToothGrowth,
+               x = "treatment",
+               y = "gene",
+               color = "content",     # 边框颜色
+               fill = "content",      # 填充颜色（用于 jitter 点和箱线图）
+               palette = my_colors,
+               add = "jitter",
+               add.params = list(shape = 22, size = 2),  # 空心方块
+               facet.by = "facet",
+               short.panel.labs = FALSE)
+
+# 再手动设定填充颜色
+p <- p + scale_fill_manual(values = my_fill_colors)
+
+p
+
+# 添加统计比较：比较 content（组内比较）
+p + stat_compare_means(aes(group = content),
+                       label = "p.signif",
+                       method = "t.test",
+                       hide.ns = TRUE)
+
+###RF----
+###RandomForest Plot2_0-考察整体水平1(OTU水平)
+##rfPermute包的随机森林
+#install.packages("rfPermute")
+library(rfPermute)
+library(randomForest)
+otu<-read.delim("1.txt",row.names=1)        #该文件由"core_otus_ave(GK_BAC).csv"修改而来
+#使用函数rfPermut()重新对上述数据执行随机森林分析详情见??rfPermute
+#rfPermut()封装了randomForest()的方法,因此在给定数据和运行参数一致的情况下,两个函数结果也是一致的
+#这里额外通过nrep参数执行1000次的随机置换以评估变量显著性的p值
+#若数据量较大,可通过num.cores参数设置多线程运算
+set.seed(1000)
+otu_rfP<-rfPermute(eff~.,data=otu,importance=TRUE,ntree=500,nrep=1000,num.cores=8)
+otu_rfP
+#提取预测变量(细菌OTU)的重要性得分(标准化后的得分)
+importance_otu.scale<-data.frame(importance(otu_rfP,scale=TRUE),check.names=FALSE)
+importance_otu.scale
+#提取预测变量(细菌OTU)的重要性得分的显著性(以标准化后的得分为例)
+summary(otu_rfP)
+importance_otu.scale.pval<-(otu_rfP$pval)[ , ,2]
+importance_otu.scale.pval
+#write.table(importance_otu.scale,file="2.txt",quote=F,sep="\t",row.names=T,col.names=T)
+#由于基于置换检验的原理,因此我们不妨查看变量随机置换后得分的零分布曲线(图中灰色曲线),以及实际观测值的得分(图中红线),以此比较观测值是否大于绝大多数零分布,以推断显著性
+#观察预测变量(细菌OTU)重要性得分的观测值和零分布(以标准化后的得分为例)
+#plotNull()中通过使用perds参数指定预测变量的名称,例如:
+#plotNull(otu_rfP,scale=TRUE,preds="OTU_2")
+#plotNull(otu_rfP,scale=TRUE,preds="OTU_370")
+#作图展示预测变量(细菌OTU)的重要性得分(标准化后的得分),其中显著的得分(默认p<0.05)以红色显示
+plot(rp.importance(otu_rfP,scale=TRUE))
+#对预测变量(细菌OTU)按重要性得分排序,例如根据“%IncMSE”
+importance_otu.scale<-importance_otu.scale[order(importance_otu.scale$"%IncMSE",decreasing=TRUE), ]
+importance_otu.scale$OTU_name<-rownames(importance_otu.scale)
+importance_otu.scale$OTU_name<-factor(importance_otu.scale$OTU_name,levels=importance_otu.scale$OTU_name)
+#write.table(importance_otu.scale,file="importance_class.txt",quote=F,sep="\t",row.names=T,col.names=T)
+
+library(ggplot2)
+p<-ggplot(importance_otu.scale,aes(x=OTU_name,y=`%IncMSE`))+
+  geom_col(width=1.0,fill="grey")+
+  scale_x_discrete(name="Core OTUs",
+                   position="bottom")+
+  scale_y_continuous(name="Increase in MSE(%)",
+                     breaks=seq(-2,15,2),                     
+                     limits=c(-2,15))+
+  theme_bw()+
+  theme(text=element_text(family="serif"),
+        axis.title=element_text(size=14,face="bold",family="serif",colour="black"),
+        axis.text.x=element_text(size=11,family="serif",color="black",angle=90,hjust=1,vjust=0.5),
+        axis.text.y=element_text(size=11,family="serif",color="black"),
+        legend.position="none",
+        legend.text=element_text(family="serif",size=12,color="black"),
+        legend.background=element_blank(),
+        legend.key=element_blank(),
+        legend.direction="horizontal",
+        panel.border=element_rect(size=1.25,linetype="solid"),
+        panel.grid=element_blank())
+p
+
+#标记预测变量(细菌 OTU)的显著性信息(默认以p<0.05为*,p<0.01为**,p<0.001为***)
+for (OTU in rownames(importance_otu.scale))
+{
+  importance_otu.scale[OTU,"%IncMSE.pval"]<-importance_otu.scale.pval[OTU,"%IncMSE"]
+  if (importance_otu.scale[OTU,"%IncMSE.pval"]>=0.05) importance_otu.scale[OTU,"%IncMSE.sig"]<-""
+  else if (importance_otu.scale[OTU,"%IncMSE.pval"]>=0.01&importance_otu.scale[OTU,"%IncMSE.pval"]<0.05) importance_otu.scale[OTU,"%IncMSE.sig"]<-"*"
+  else if (importance_otu.scale[OTU,"%IncMSE.pval"]>=0.001&importance_otu.scale[OTU,"%IncMSE.pval"]<0.01) importance_otu.scale[OTU,"%IncMSE.sig"]<-"**"
+  else if (importance_otu.scale[OTU,"%IncMSE.pval"]<0.001) importance_otu.scale[OTU,"%IncMSE.sig"]<-"***"
+}
+p<-p+
+  geom_text(data=importance_otu.scale,aes(x=OTU_name,y=`%IncMSE`,label=`%IncMSE.sig`),nudge_y=0.3)
+p
+#右上角备注模型的已知解释率
+mean(otu_rfP$rf$rsq)
+p<-p+
+  #annotate("text",label="Temperature",x=60,y=3,size=6)+
+  annotate("text",label=sprintf("italic(R^2)==%.2f",0.68),x=13,y=10,size=4,parse=TRUE)
+p
+
+#A3包套用随机森林,评估模型p值
+#install.packages("A3")
+library(A3)
+#model.fn=randomForest调用随机森林的方法进行运算
+#p.acc=0.001表示基于1000次随机置换获得对p值的估计,p.acc值越小代表置换次数越多,运算也就越慢,因此如果对全模型p值不是很迫切的话还是慎用
+#model.args用于传递参数给randomForest(),因此里面的参数项根据randomForest()的参数项而定,具体可??randomForest
+#其它详情可??a3查看帮助 
+set.seed(1000)
+otu_forest.pval<-a3(PC1~.,data=otu,model.fn=randomForest,p.acc=0.001,model.args=list(importance=TRUE,ntree=500))
+otu_forest.pval
+#在右上角备注全模型的显著性信息
+p<-p+
+  annotate("text",label=sprintf("italic(P)<%.3f",0.001),x=7,y=-0.25,size=4,parse=TRUE)
+p
+ggsave("RandomForest2_0(Col).pdf",p,width=15,height=7.5)
+
+###texture下载----
+library(DBI)
+library(odbc)
+library(writexl)  # 替代 openxlsx，写 Excel 更稳定
+
+# 修改为您的路径
+mdb_file <- "D:/program/HWSD/HWSD2_DB/HWSD2.mdb"
+
+# 连接
+con <- dbConnect(odbc(),
+                 .connection_string = paste0(
+                   "Driver={Microsoft Access Driver (*.mdb, *.accdb)};",
+                   "DBQ=", mdb_file, ";"))
+
+# 获取所有表
+tables <- dbListTables(con)
+
+# 初始化列表存储所有数据表
+all_data <- list()
+
+# 遍历并导出每张表
+for (tbl in tables) {
+  if (!startsWith(tbl, "MSys")) {  # 跳过 MSys 系统表
+    cat("???? 正在导出表:", tbl, "\n")
+    df <- dbReadTable(con, tbl)
+    
+    # 保存到列表
+    all_data[[tbl]] <- df
+  } else {
+    cat("?????? 跳过系统表:", tbl, "\n")
+  }
+}
+
+# 保存为 Excel 文件，每张表一个 Sheet
+write_xlsx(all_data, "HWSD2_all_tables.xlsx")
+
+cat("??? 所有数据已成功导出到 HWSD2_all_tables.xlsx\n")
+
+# 关闭数据库连接
+dbDisconnect(con)
+
+###理化----
+#Science 图
+library(devtools)
+#读取otu表和环境因子
+s<- read.table("otu2.txt", sep = "\t", header = T, row.names = 1, check.names = F)
+env <- read.table("env2.txt", sep = "\t", header = T, row.names = 1, check.names = F)
+spec<-as.data.frame(t(s))
+#加载依赖关系
+library(vegan)
+library(ggcor)
+library(dplyr)
+library(ggplot2)
+#计算环境因子相关系数矩阵
+corr <- fortify_cor(env, type = "upper", show.diag = TRUE,
+                    cor.test = TRUE, cluster.type = "all")
+head(corr)
+#不同群落与单个环境因子的偏mantel test
+mantel<-mantel_test(spec, env, mantel.fun = "mantel.randtest")
+#对分析结果按R和P值重新赋???
+mantel<-mantel_test(spec, env) %>%
+  mutate(r = cut(r, breaks = c(-Inf, 0.25, 0.5, Inf),
+                 labels = c("<0.25", "0.25-0.5", ">=0.5"),
+                 right = FALSE),
+         p.value = cut(p.value, breaks = c(-Inf, 0.001, 0.01, 0.05, Inf),
+                       labels = c("<0.001", "0.001-0.01", "0.01-0.05", ">=0.05"),
+                       right = FALSE))
+#绘制组合
+p1<-quickcor(env, type = "upper") + geom_square(inherit.aes = TRUE) +
+  anno_link(mantel, mapping = aes(colour = p.value, size = r)) +
+  scale_size_manual(values = c(0.5, 1.5, 3)) +
+  geom_diag_label(angle = 0,geom = "text", remove.axis = TRUE)
+p1
+
+#自定义热图颜色
+p2<-p1+scale_fill_gradient2(midpoint = 0, low = "#56B4E9", mid = "white",
+                            high = "#77C034", space = "Lab" )
+p2
+
+#定义图例标题
+p2+guides(size=guide_legend(title="Mantel's R",override.aes=list(colour="grey35"),order=2),
+          colour=guide_legend(title="Mantel's P",override.aes = list(size=3),order=1),
+          fill=guide_colorbar(title="Pearson's R",order=3))
+
+
+##普通热图
+df <- read.csv("1.csv",header=TRUE)
+# 分组
+group1 <- df[, 1:22]
+group2 <- df[, 23:43]
+
+# 获取变量名
+var1_names <- colnames(group1)
+var2_names <- colnames(group2)
+
+# 计算相关系数与 p 值
+cor_mat <- matrix(NA, nrow = length(var1_names), ncol = length(var2_names))
+pval_mat <- matrix(NA, nrow = length(var1_names), ncol = length(var2_names))
+
+for (i in seq_along(var1_names)) {
+  for (j in seq_along(var2_names)) {
+    test <- cor.test(group1[[i]], group2[[j]], method = "pearson")
+    cor_mat[i, j] <- test$estimate
+    pval_mat[i, j] <- test$p.value
+  }
+}
+rownames(cor_mat) <- var1_names
+colnames(cor_mat) <- var2_names
+rownames(pval_mat) <- var1_names
+colnames(pval_mat) <- var2_names
+
+# 转换为数据框
+library(tidyr)
+library(dplyr)
+
+cor_df <- as.data.frame(as.table(cor_mat))
+pval_df <- as.data.frame(as.table(pval_mat))
+
+cor_data <- left_join(cor_df, pval_df, by = c("Var1", "Var2"))
+colnames(cor_data) <- c("Var1", "Var2", "Correlation", "p.value")
+
+# 添加显著性星号
+cor_data$Signif <- cut(cor_data$p.value,
+                       breaks = c(-Inf, 0.001, 0.01, 0.05, Inf),
+                       labels = c("***", "**", "*", ""))
+
+# 可视化
+library(ggplot2)
+ggplot(cor_data, aes(x = Var2, y = Var1)) +
+  # 1. 热图背景格子，灰色描边
+  geom_tile(fill = "white", color = "grey70") +
+  
+  # 2. 方块根据 r 大小变化（shape=15 是实心方块）
+  geom_point(aes(size = abs(Correlation), color = Correlation), shape = 15) +
+  
+  # 3. 显著性星号标注
+  geom_text(aes(label = Signif), size = 5) +
+  
+  # 色彩和尺寸映射
+  scale_color_gradient2(low = "#56B4E9", mid = "white", high = "#77C034", midpoint = 0) +
+  scale_size(range = c(2, 9)) +
+  
+  # 主题美化
+  theme_minimal() +
+  labs(x = "", y = "", color = "r", size = "|r|") +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        panel.grid = element_blank())
+
+#聚类图
+library(pheatmap)
+
+# 1. 读取 OTU 数据，保留第一列（属名）
+s <- read.table("otu2.txt", sep = "\t", header = TRUE, check.names = FALSE, stringsAsFactors = FALSE)
+
+# 提取属名（假设第一列为“Genus”或修改为你文件的列名）
+genus_names <- s[, 1]  # 保存属名
+rownames(s) <- make.unique(genus_names)  # 给重复属名加后缀避免row.names冲突
+
+# 转置 OTU 表
+otu_t <- as.data.frame(t(s[, -1]))  # 去掉原属名列，剩下数值部分
+
+# 2. 读取环境数据
+env_t <- read.table("env2.txt", sep = "\t", header = TRUE, row.names = 1, check.names = FALSE)
+
+# 3. 确保数值型
+otu_t[] <- lapply(otu_t, as.numeric)
+env_t[] <- lapply(env_t, as.numeric)
+
+# 4. 获取列名
+otu_names <- colnames(otu_t)
+env_names <- colnames(env_t)
+
+# 5. 初始化结果矩阵
+result_matrix <- matrix(0, nrow = length(otu_names), ncol = length(env_names),
+                        dimnames = list(otu_names, env_names))
+
+# 6. 计算Spearman相关性
+for (i in seq_along(otu_names)) {
+  for (j in seq_along(env_names)) {
+    test <- cor.test(otu_t[[otu_names[i]]], env_t[[env_names[j]]], method = "spearman")
+    if (test$p.value < 0.05) {
+      result_matrix[i, j] <- 1
+    }
+  }
+}
+
+# 7. 转为 data.frame，添加属名列（去掉后缀）
+binary_result <- as.data.frame(result_matrix)
+binary_result$Genus <- sub("\\.\\d+$", "", genus_names)  # 去掉 make.unique 添加的“.1”等后缀
+
+# 8. 行聚类
+otu_dist <- dist(binary_result[, -ncol(binary_result)], method = "binary")
+otu_clust <- hclust(otu_dist, method = "ward.D2")
+
+# 9. 绘制热图
+pheatmap(binary_result[, -ncol(binary_result)],  # 去掉Genus列
+         labels_row = binary_result$Genus,      # 用属名做行标签
+         cluster_rows = otu_clust,
+         cluster_cols = FALSE,
+         color = c("white", "black"),
+         fontsize_row = 8,
+         fontsize_col = 10,
+         border_color = "grey80",
+         treeheight_row = 120)
+
+#iTOL----
+##剪枝
+library(picante) 
+tree <- read.tree('bac.nwk')
+otu<- read.csv("otu s.csv",row.names=1,header=TRUE)
+otu <- t(otu)
+#prune.sample:对树进行修剪，只保留OTU表中包含的OTU，剪去树上多余的OTU
+phy.tree = prune.sample(otu, tree)
+write.tree(phy.tree,"Ar.tre")
+
+#table2itol
+source("table2itol.R")
+#找不到输入列将终止运行（默认不执行）abort=TRUE
+#分类依据 identifier="NAME"；
+#标签 label="NAME"；
+#环宽度width=NUMBER；
+#标签背景色 background="NAME"；
+#数据转换 conversion="NAME"（factor因子,double带小数点数字,keep逻辑向量)
+#带小数点的数字列做柱状图 double.to.bars=TRUE
+#偏离提示标签时转换ID列 template="%s"
+#自定义配色colour.file="colours_1.yml"
+#输入YML颜色输出binary色条gradient.file="colours_1.yml"
+#每一列输出一个文件，字符自动输出colorstrip，数值输出gradient，逻辑输出binary,factor输出domains
+create_itol_files(infiles = c("exist.txt"),abort=TRUE,conversion="double",template="%s",colour.file="colours_1.yml",double.to.bars=TRUE,
+                  identifier = "ID", label = "phylum2",width=0.5, na.strings = "X")
+
+#itol.toolkit-PIECHART
+library(itol.toolkit)
+library(data.table)
+library(tidyr)
+library(dplyr)
+library(stringr)
+library(ape)
+
+tree <- read.tree('exist.tre')
+df <- read.table("existpie.txt", head=TRUE,sep="\t")
+df_frequence <- df %>% 
+  mutate(size = rowSums(across(c(L, M, H))))%>%  # 计算size
+  relocate(size, .after = id)
+
+unit_1 <- create_unit(data = df_frequence, 
+                       key = "E041_piechart_1",
+                       type = "DATASET_PIECHART",
+                       position= 0.5,
+                       tree = tree)
+# create hub
+hub <- create_hub(tree = tree)
+
+## add unit into hub
+hub <- hub + unit_1
+
+## write template file
+write_hub(hub,getwd())
+
+#分类汇总
+library(pheatmap)
+library(RColorBrewer)
+library(vegan)
+test<-read.csv("3.csv",row.names=1,header=TRUE)
+test<-as.matrix(test)
+my<-brewer.pal(9,"Reds")
+my<-brewer.pal(9,"Greens")
+my<-brewer.pal(9,"Blues")
+my <- colorRampPalette(c("#ffe6f0", "#ff66b2", "#cc0066"))(100)
+p<-pheatmap(test,cluster_row = FALSE, cluster_col = FALSE,color = my,cellwidth = 20, cellheight = 20, display_numbers = TRUE,
+            number_format = "%.0f", number_color="black",fontsize_number=9,legend = FALSE)
+
+###SEM----
+#PCA降维
+library(tidyverse)          
+library(factoextra)
+dta<-as.matrix(read.csv("2.csv",header=TRUE,row.names=1))
+#dta<-t(dta)
+res.pca <- prcomp(dta,scale. = T)
+#主成分解释的方差比例
+summary(res.pca)
+get_eig(res.pca)
+fviz_screeplot(res.pca, addlabels = TRUE, ylim = c(0, 100))
+#主成分载荷（各变量在主成分中的贡献）
+get_pca_var(res.pca)$contrib
+fviz_pca_var(res.pca, 
+             col.var="contrib",   # 根据贡献度着色       
+             gradient.cols = c("#00AFBB", "#E7B800", "#FC4E07"),          
+             repel = TRUE           
+)
+#主成分得分
+res.pca$x
+plot(res.pca$x[,1], res.pca$x[,2], 
+     xlab = "PC1 (主成分1)", ylab = "PC2 (主成分2)", 
+     main = "PCA Scatter Plot")
+text(res.pca$x[,1], res.pca$x[,2], labels = rownames(dta), pos = 4, cex = 0.8)
+write.table(res.pca$x,"pca.txt",sep = "\t")
+write.table(get_pca_var(res.pca)$contrib,"contribution.txt",sep = "\t")
+
+#SEM模型
+library(lavaan)
+library(tidyverse)
+library(semPlot)
+df<-as.matrix(read.csv("1.csv",header=TRUE,row.names=1))
+#标准化数据，防止数值差距过大
+df.scale <- scale(df,scale=TRUE)
+#write.table(df.scale,"scale.txt",sep = "\t")
+##设计模型
+#=~代表多个指标拟合成一个指标
+#~符合代表N.fixation受AP影响，模型箭头由AP指向N.fixation
+#~~表示并列关系，SEM模型中箭头为双向，可根据实际数据情况进行选择
+model <- '
+AME ~ MAT+MAP+PH+EH+AS+TC+MAC+MET+ASM+ASD
+ASO ~ MAT+MAP+PH+EH+AS+TC+MAC+MET+NR+ND
+ASR ~ MAT+MAP+PH+EH+AS+TC+MAC+MET+CO+FR
+ASE ~ MAT+MAP+PH+EH+AS+TC+MAC+MET
+ASM ~ MAT+MAP+PH+EH+AS+TC+MAC+MET+SR+ASO+ASR+ASE
+ASD ~ MAT+MAP+PH+EH+AS+TC+MAC+MET+CO+ASO+ASR+ASE
+CO ~ MAT+MAP+PH+EH+AS+TC+MAC+MET
+NR ~ MAT+MAP+PH+EH+AS+TC+MAC+MET
+ND ~ MAT+MAP+PH+EH+AS+TC+MAC+MET
+FR ~ MAT+MAP+PH+EH+AS+TC+MAC+MET
+SR ~ MAT+MAP+PH+EH+AS+TC+MAC+MET
+PH ~ MAT+MAP
+TC ~ MAT+MAP
+EH ~ MAT+MAP
+AS ~ MAT+MAP
+MAC ~ MAT+MAP
+MET ~ MAT+MAP
+'
+model <- '
+AME ~ CLIMATE+PH+EH+AS+TC+MAC+MET+ASM+ASD
+ASO ~ CLIMATE+PH+EH+AS+TC+MAC+MET+NR+ND
+ASR ~ CLIMATE+PH+EH+AS+TC+MAC+MET+CO+FR
+ASE ~ CLIMATE+PH+EH+AS+TC+MAC+MET
+ASM ~ CLIMATE+PH+EH+AS+TC+MAC+MET+ASO+ASR+ASE
+ASD ~ CLIMATE+PH+EH+AS+TC+MAC+MET+ASO+ASR+ASE
+CO ~ CLIMATE+PH+EH+TC+MAC+MET
+NR ~ CLIMATE+PH+EH+TC+MAC+MET
+ND ~ CLIMATE+PH+EH+TC+MAC+MET
+FR ~ CLIMATE+PH+EH+TC+MAC+MET
+SR ~ CLIMATE+PH+EH+TC+MAC+MET
+'
+model <- '
+AME ~ CLIMATE+PH+EH+AS+TC+MAC+MET+GENE+C+FE+S
+GENE ~ CLIMATE+PH+EH+AS+TC+MAC+MET+FE+N+C+S
+C ~ CLIMATE+PH+EH+TC+MAC+MET+AS
+N ~ CLIMATE+PH+EH+TC+MAC+MET
+FE ~ CLIMATE+PH+EH+TC+MAC+MET
+S ~ CLIMATE+PH+EH+TC+MAC+MET+AS
+C~~FE
+C~~N
+C~~S
+FE~~N
+FE~~S
+N~~S
+'
+model <- '
+AME ~  MAT+PH+EH+AS+TC+MAC+MET+GENE+N+C+FE+S
+GENE ~MAT+PH+EH+AS+TC+MAC+MET
+C ~  MAT+PH+EH+TC+MAC+MET
+N ~  MAT+PH+EH+TC+MAC+MET
+FE ~  MAT+PH+EH+TC+MAC+MET
+S ~  MAT+PH+EH+TC+MAC+MET
+GENE~~C
+GENE~~N
+GENE~~FE
+GENE~~S
+C~~FE
+C~~N
+C~~S
+FE~~N
+FE~~S
+N~~S
+'
+model <- '
+GENE ~ PH+TC+MAC
+C ~  PH+TC+MAC+MET
+N ~  PH+EH+TC+MAC
+FE ~  PH+TC+MAC+MET
+GENE~~C
+GENE~~N
+GENE~~FE
+GENE~~S
+C~~FE
+C~~N
+C~~S
+FE~~N
+FE~~S
+N~~S
+'
+#进行拟合
+fit_model<-sem(model,data=df.scale)
+#查看模型结果以及路径显著性
+summary(fit_model,standardized=T)
+#查看SEM模型参数，用于评估可靠性
+fitmeasures(fit_model,c("chisq", "df", "gfi", "rmsea", "srmr","pvalue","aic","cfi"))
+##参数标准，检验模型是否合理,一般标准为
+#df<5;gfi>0.8;rmsea<0.05;srmr<0.08
+#对模型结果进行简单可视化
+semPaths(fit_model,"std",edge.label.cex=0.8,#字体
+         fade=FALSE, layout = "spring",#布局
+         optimizeLatRes = FALSE, residuals = FALSE)
+
+modificationIndices(fit_model) %>%
+  as.data.frame() %>%
+  filter(mi > 10) %>%
+  arrange(desc(mi))
+
+modificationIndices(fit_model) %>%
+  as.data.frame() %>%
+  arrange(desc(mi)) %>%
+  head(10)
+
+###lm----
+library(MASS)
+aggregate1 <- read.csv("2.csv",header=T,sep=',')
+fit <-lm(eff~N+C+K+Na+Ca+P+Mg+Fe+Mn+Al+Cu+Zn+Pb+Cr+Zn+Pb+Cr+Ni+Cd+Sb+As+pH+Eh+MAT+MAP,data=aggregate1)
+fit <-lm(eff~aioA+arxA+arrA+arsC1+arsC2+arsI+ABCD+BCD+arsP+mcrA+pmoA+napA+narG+nirK+nirS+nosZ+nrfA+dsrAB+omcFSZ,data=aggregate1)
+stepAIC(fit,direction = "backward") 
+summary(fit)
+AIC(fit)
+
+relweights <- function(fit, ...) {
+  R <- cor(fit$model)
+  nvar <- ncol(R)
+  rxx <- R[2:nvar, 2:nvar]
+  rxy <- R[2:nvar, 1]
+  svd <- eigen(rxx)
+  evec <- svd$vectors
+  ev <- svd$values
+  delta <- diag(sqrt(ev))
+  
+  # correlations between original predictors and new orthogonal variables
+  lambda <- evec %*% delta %*% t(evec)
+  lambdasq <- lambda^2
+  
+  # regression coefficients of Y on orthogonal variables
+  beta <- solve(lambda) %*% rxy
+  rsquare <- colSums(beta^2)
+  rawwgt <- lambdasq %*% beta^2
+  import <- (rawwgt/rsquare) * 100
+  lbls <- names(fit$model[2:nvar])
+  rownames(import) <- lbls
+  colnames(import) <- "Weights"
+  
+  # plot results
+  barplot(t(import), names.arg = lbls, ylab = "% of R-Square",
+          xlab = "Predictor Variables", main = "Relative Importance of Predictor Variables",
+          sub = paste("R-Square = ", round(rsquare, digits = 3)),
+          ...)
+  return(import)
+}
+
+relweights(fit, col = "lightgrey")
